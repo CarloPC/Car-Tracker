@@ -4,7 +4,8 @@ import { useData } from "../context/DataContext";
 import TopBar from "../components/TopBar";
 import VehicleFormModal from "../components/VehicleFormModal";
 import VehiclePhotosModal from "../components/VehiclePhotosModal";
-import { vehicleStats, portfolioTotals, isSold, isDisplayOnly } from "../lib/calculations";
+import { vehicleStats, portfolioTotals, isSold, isDisplayOnly, registrationStatus, registrationCountdown, REGISTRATION_STATUS } from "../lib/calculations";
+import RegistrationBadge from "../components/RegistrationBadge";
 import { SellingPriceEditor } from "../components/SellingPrice";
 import VehicleAvatar from "../components/VehicleAvatar";
 import { formatMoney, formatDate } from "../lib/constants";
@@ -16,7 +17,7 @@ import {
   copyText, disableBulkShare, enableBulkShare, garageUrl, orderPhotos, publicFieldsOf,
   publishVehicle, shareUrl, unpublishVehicle, useBulkShare, useSharedVehicleSync,
 } from "../lib/sharing";
-import { Pencil, Images, Share2, Link2, LayoutGrid, Copy, Loader2 } from "lucide-react";
+import { Pencil, Images, Share2, Link2, LayoutGrid, Copy, Loader2, AlertTriangle } from "lucide-react";
 
 // Loads photos for the owner's own vehicle and shows the details modal with owner extras
 function OwnerDetails({ vehicle, stats, uid, photoVersion, onClose, onShare, onEdit, onPhotos }) {
@@ -90,6 +91,15 @@ export default function Vehicles({ onMenu }) {
   );
 
   const totals = portfolioTotals(visibleVehicles, entries);
+
+  // Registration alerts: every unsold car that is expired or expiring within 30 days
+  // (checks the whole garage, not just the current filter, so nothing slips by)
+  const regAlerts = vehicles
+    .filter((v) => !isSold(v))
+    .map((v) => ({ v, reg: registrationStatus(v.registration_expiry) }))
+    .filter(({ reg }) => reg.status === REGISTRATION_STATUS.EXPIRING || reg.status === REGISTRATION_STATUS.EXPIRED)
+    .sort((a, b) => a.reg.daysLeft - b.reg.daysLeft);
+  const expiredCount = regAlerts.filter(({ reg }) => reg.status === REGISTRATION_STATUS.EXPIRED).length;
 
   // Keep public snapshots of shared vehicles up to date
   const bulk = useBulkShare(user?.uid);
@@ -187,6 +197,50 @@ export default function Vehicles({ onMenu }) {
           </div>
         ) : (
           <>
+          {/* Registration expiry alert */}
+          {regAlerts.length > 0 && (
+            <div
+              role="alert"
+              className="mb-4 rounded-2xl border p-4"
+              style={{
+                borderColor: expiredCount > 0 ? "var(--color-coral)" : "var(--color-amber)",
+                backgroundColor: expiredCount > 0 ? "rgba(242,84,91,0.08)" : "rgba(242,169,59,0.08)",
+              }}
+            >
+              <div className="flex items-start gap-3">
+                <span
+                  className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                  style={{ backgroundColor: expiredCount > 0 ? "rgba(242,84,91,0.15)" : "rgba(242,169,59,0.15)" }}
+                >
+                  <AlertTriangle className="h-4 w-4" style={{ color: expiredCount > 0 ? "var(--color-coral)" : "var(--color-amber)" }} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold">
+                    {regAlerts.length} vehicle{regAlerts.length !== 1 ? "s need" : " needs"} registration renewal
+                  </div>
+                  <div className="text-xs text-ink-muted">
+                    {expiredCount > 0 ? `${expiredCount} already expired · ` : ""}
+                    {regAlerts.length - expiredCount > 0 ? `${regAlerts.length - expiredCount} expiring within 30 days` : "Renew as soon as possible"}
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {regAlerts.map(({ v, reg }) => (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => openDetails(v)}
+                        className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-80"
+                        style={{ backgroundColor: reg.bg, color: reg.color }}
+                      >
+                        {v.name}
+                        <span className="font-normal opacity-90">· {registrationCountdown(reg.daysLeft)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Bulk share: one link, every car */}
           <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
@@ -275,8 +329,14 @@ export default function Vehicles({ onMenu }) {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {visibleVehicles.map((v) => {
               const s = vehicleStats(v, entries);
+              const reg = registrationStatus(v.registration_expiry);
+              const regAlert = !s.sold && (reg.status === REGISTRATION_STATUS.EXPIRING || reg.status === REGISTRATION_STATUS.EXPIRED);
               return (
-                <div key={v.id} className="rounded-2xl border border-border bg-surface p-5">
+                <div
+                  key={v.id}
+                  className="rounded-2xl border border-border bg-surface p-5"
+                  style={regAlert ? { borderColor: reg.color } : undefined}
+                >
                   <div className="flex items-start justify-between">
                     <div className="flex items-center gap-2.5">
                       <VehicleAvatar vehicle={v} refreshKey={photoVersion} size={72} onClick={() => openDetails(v)} />
@@ -309,7 +369,7 @@ export default function Vehicles({ onMenu }) {
                     </div>
                   </div>
 
-                  <div className="mt-3 flex items-center gap-2">
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
                     <span
                       className="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
                       style={
@@ -321,6 +381,7 @@ export default function Vehicles({ onMenu }) {
                       {s.sold ? "Sold" : "In stock"}
                     </span>
                     <span className="text-xs text-ink-muted">{v.plate || "No plate"}</span>
+                    {!s.sold && <RegistrationBadge expiry={v.registration_expiry} />}
                     {v.shared && (
                       <button
                         onClick={() => handleStopSharing(v)}

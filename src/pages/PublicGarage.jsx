@@ -6,6 +6,7 @@ import { Gauge, ImageOff, LinkIcon, Loader2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney } from "../lib/constants";
 import VehicleDetailsModal from "../components/VehicleDetailsModal";
+import RegistrationBadge from "../components/RegistrationBadge";
 
 // Public, no-login "all my stock" page at /stock/:ownerId.
 // Buyers browse every car; tapping one opens the same gallery + price calculator.
@@ -181,6 +182,7 @@ function StockCard({ v, onOpen }) {
         <div className="font-display text-sm font-semibold">{v.name}</div>
         {subtitle && <div className="text-xs text-ink-muted">{subtitle}</div>}
         {meta.length > 0 && <div className="mt-2 text-[11px] text-ink-faint">{meta.join(" · ")}</div>}
+        {!sold && <RegistrationBadge expiry={v.registration_expiry} isPublic className="mt-2" />}
       </div>
     </button>
   );

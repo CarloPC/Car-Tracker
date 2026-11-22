@@ -30,6 +30,58 @@ export function excludeDisplayOnly(vehicles, entries = []) {
   };
 }
 
+// ---- Registration tracking ---------------------------------------------------
+// Days (inclusive of "today") before a registration counts as "Expiring soon".
+export const REGISTRATION_WARN_DAYS = 30;
+
+export const REGISTRATION_STATUS = {
+  VALID: "valid",
+  EXPIRING: "expiring",
+  EXPIRED: "expired",
+  UNSET: "unset",
+};
+
+// Evaluates `registration_expiry` ("YYYY-MM-DD" or empty) against today (local time).
+//   valid    -> more than 30 days left
+//   expiring -> 0..30 days left (expires today still counts as expiring, not expired)
+//   expired  -> date has passed
+//   unset    -> no date entered
+// Returns { status, daysLeft, label, color, bg }. `daysLeft` is null when unset.
+export function registrationStatus(expiry, now = new Date()) {
+  const base = { status: REGISTRATION_STATUS.UNSET, daysLeft: null, label: "Not set", color: "var(--color-ink-muted)", bg: "var(--color-surface-2)" };
+  if (!expiry || typeof expiry !== "string") return base;
+  const [y, m, d] = expiry.split("-").map(Number);
+  if (!y || !m || !d) return base;
+
+  const end = new Date(y, m - 1, d); // local midnight of the expiry day
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const daysLeft = Math.round((end - today) / 86400000);
+
+  if (daysLeft < 0) {
+    return { status: REGISTRATION_STATUS.EXPIRED, daysLeft, label: "Expired", color: "var(--color-coral)", bg: "rgba(242,84,91,0.15)" };
+  }
+  if (daysLeft <= REGISTRATION_WARN_DAYS) {
+    return { status: REGISTRATION_STATUS.EXPIRING, daysLeft, label: "Expiring soon", color: "var(--color-amber)", bg: "rgba(242,169,59,0.15)" };
+  }
+  return { status: REGISTRATION_STATUS.VALID, daysLeft, label: "Registered", color: "var(--color-teal)", bg: "var(--color-teal-dim)" };
+}
+
+// True for the two states that need attention (and a banner).
+export function needsRegistrationAttention(expiry, now) {
+  const { status } = registrationStatus(expiry, now);
+  return status === REGISTRATION_STATUS.EXPIRING || status === REGISTRATION_STATUS.EXPIRED;
+}
+
+// Human text for owner-facing screens: "12 days left", "Expires today", "Expired 3 days ago"
+export function registrationCountdown(daysLeft) {
+  if (daysLeft === null || daysLeft === undefined) return "";
+  if (daysLeft === 0) return "Expires today";
+  if (daysLeft === 1) return "1 day left";
+  if (daysLeft > 1) return `${daysLeft} days left`;
+  const ago = Math.abs(daysLeft);
+  return `Expired ${ago} day${ago === 1 ? "" : "s"} ago`;
+}
+
 export function vehicleExpenseTotal(entries, vehicleId) {
   return entries.filter((e) => e.vehicleId === vehicleId).reduce((s, e) => s + num(e.amount), 0);
 }

@@ -43,6 +43,13 @@ export function formatDate(iso) {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
+// "Mar 2027" — used where the exact day isn't needed (public cards)
+export function formatMonthYear(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso + "T00:00:00");
+  return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+}
+
 // Seller contact details shown to buyers on shared links
 export const CONTACT_PHONE_DISPLAY = "0995 122 1567";
 export const CONTACT_PHONE_TEL = "+639951221567"; // dialed when tapped (international format)

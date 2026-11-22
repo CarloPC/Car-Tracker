@@ -22,6 +22,7 @@ export default function VehicleFormModal({ onClose, vehicle }) {
   const [fuelType, setFuelType] = useState(vehicle?.fuelType ?? "");
   const [bodyColor, setBodyColor] = useState(vehicle?.bodyColor ?? "");
   const [description, setDescription] = useState(vehicle?.description ?? "");
+  const [registrationExpiry, setRegistrationExpiry] = useState(vehicle?.registration_expiry ?? "");
 
   const [purchasePrice, setPurchasePrice] = useState(vehicle?.purchasePrice ?? "");
   const [purchaseDate, setPurchaseDate] = useState(vehicle?.purchaseDate ?? today());
@@ -53,6 +54,7 @@ export default function VehicleFormModal({ onClose, vehicle }) {
       fuelType,
       bodyColor: bodyColor.trim(),
       description: description.trim(),
+      registration_expiry: registrationExpiry || null,
       purchasePrice: Number(purchasePrice),
       purchaseDate: purchaseDate || today(),
       sellingPrice: sellingPrice === "" ? null : Number(sellingPrice),
@@ -92,6 +94,29 @@ export default function VehicleFormModal({ onClose, vehicle }) {
 
         <Field label="Odometer">
           <NumberField value={odometer} onChange={setOdometer} placeholder="38,250" allowDecimal={false} />
+        </Field>
+
+        <Field label="Registration expiration date">
+          <div className="flex items-center gap-2">
+            <input
+              type="date"
+              value={registrationExpiry}
+              onChange={(e) => setRegistrationExpiry(e.target.value)}
+              className="input"
+            />
+            {registrationExpiry && (
+              <button
+                type="button"
+                onClick={() => setRegistrationExpiry("")}
+                className="shrink-0 rounded-lg border border-border px-3 py-2 text-xs font-medium text-ink-muted hover:border-ink-faint hover:text-ink"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <span className="mt-1.5 block text-[11px] normal-case tracking-normal text-ink-faint">
+            You'll be alerted 30 days before it expires. Buyers see the registration status on shared links.
+          </span>
         </Field>
 
         <div className="grid grid-cols-2 gap-3">

@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import {
   X, ChevronLeft, ChevronRight, ImageOff, Share2, Pencil, Images,
-  Car, Calendar, Cog, Gauge, Fuel, Palette, Tag, Maximize2,
+  Car, Calendar, Cog, Gauge, Fuel, Palette, Tag, Maximize2, ShieldCheck, ShieldAlert, ShieldX,
 } from "lucide-react";
 import ContactCard from "./ContactCard";
 import ImageLightbox from "./ImageLightbox";
 import { ProfitPreview } from "./SellingPrice";
-import { formatMoney } from "../lib/constants";
+import { formatMoney, formatDate } from "../lib/constants";
+import { registrationStatus, registrationCountdown, REGISTRATION_STATUS } from "../lib/calculations";
 
 // Netflix-style preview: big hero photo, thumbnail strip, specs, price calculator.
 // - `vehicle` is the public-safe shape: { name, make, model, year, odometer, color,
-//   bodyColor, transmission, fuelType, description, status, sellingPrice }
+//   bodyColor, transmission, fuelType, description, status, sellingPrice, registration_expiry }
 // - `photos` is [{ url }]
 // - `isPublicView` hides everything owner-only. `owner` (costs + action buttons)
 //   is only passed when the signed-in owner opens their own vehicle.
@@ -25,6 +26,10 @@ export default function VehicleDetailsModal({ vehicle, photos = [], photosLoadin
   const count = photos.length;
   const sold = vehicle.status === "sold";
   const subtitle = [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(" ");
+  const reg = registrationStatus(vehicle.registration_expiry);
+  const RegIcon = { [REGISTRATION_STATUS.EXPIRING]: ShieldAlert, [REGISTRATION_STATUS.EXPIRED]: ShieldX }[reg.status] || ShieldCheck;
+  // Guests only see it when a date is set; the owner also gets a "not set" prompt. Sold cars don't need it.
+  const showRegistration = !sold && (reg.status !== REGISTRATION_STATUS.UNSET || !isPublicView);
 
   const go = (delta) => count > 1 && setIndex((i) => (i + delta + count) % count);
 
@@ -216,6 +221,32 @@ export default function VehicleDetailsModal({ vehicle, photos = [], photosLoadin
                 <section>
                   <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">About this unit</h3>
                   <p className="whitespace-pre-line text-sm leading-relaxed text-ink/90">{vehicle.description}</p>
+                </section>
+              )}
+
+              {showRegistration && (
+                <section>
+                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink-muted">Registration</h3>
+                  <div
+                    className="flex items-center gap-3 rounded-xl border px-3.5 py-3"
+                    style={{
+                      borderColor: reg.status === REGISTRATION_STATUS.VALID || reg.status === REGISTRATION_STATUS.UNSET ? "var(--color-border)" : reg.color,
+                      backgroundColor: reg.status === REGISTRATION_STATUS.UNSET ? "transparent" : reg.bg,
+                    }}
+                  >
+                    <RegIcon className="h-5 w-5 shrink-0" style={{ color: reg.color }} />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold" style={{ color: reg.color }}>{reg.label}</div>
+                      <div className="text-xs text-ink-muted">
+                        {reg.status === REGISTRATION_STATUS.UNSET
+                          ? "No expiration date yet — tap Edit to add one."
+                          : `${reg.status === REGISTRATION_STATUS.EXPIRED ? "Expired on" : "Valid until"} ${formatDate(vehicle.registration_expiry)}`}
+                      </div>
+                    </div>
+                    {reg.status !== REGISTRATION_STATUS.UNSET && !isPublicView && (
+                      <span className="shrink-0 text-xs font-medium" style={{ color: reg.color }}>{registrationCountdown(reg.daysLeft)}</span>
+                    )}
+                  </div>
                 </section>
               )}
 

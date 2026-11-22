@@ -2,7 +2,7 @@
 //
 // Shared vehicles are published as a *sanitized snapshot* in the top-level
 // Firestore collection `publicVehicles/{vehicleId}`. It only holds what a buyer
-// should see (specs, photos, availability, asking price) — never purchase price,
+// should see (specs, photos, availability, asking price, registration expiry date) — never purchase price,
 // expenses, sale price, profit, or plate number. The private data under
 // users/{uid}/... is never exposed to guests.
 import { useEffect, useRef, useState } from "react";
@@ -34,6 +34,7 @@ export function publicFieldsOf(v) {
     transmission: v.transmission ?? "",
     fuelType: v.fuelType ?? "",
     description: v.description ?? "",
+    registration_expiry: v.registration_expiry || null, // "YYYY-MM-DD" — status is computed live by viewers
     sellingPrice: !sold && Number(v.sellingPrice) > 0 ? Number(v.sellingPrice) : null,
     status: sold ? "sold" : "available",
   };
