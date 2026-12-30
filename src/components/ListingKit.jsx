@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Check, Copy, Download, Loader2 } from "lucide-react";
 import { copyText } from "../lib/sharing";
 
@@ -6,6 +7,25 @@ const ua = () => navigator.userAgent || "";
 // Messenger / Facebook / Instagram built-in browsers block downloads
 const isInApp = () => /FBAN|FBAV|FB_IAB|Instagram/i.test(ua());
 const isIOS = () => /iPad|iPhone|iPod/.test(ua()) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+// Link that asks the phone to open this page in a real browser
+function externalBrowserUrl(target) {
+  const u = new URL(target);
+  if (/Android/i.test(ua())) {
+    return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=${u.protocol.slice(0, -1)};package=com.android.chrome;end`;
+  }
+  const encoded = encodeURIComponent(target);
+  if (/Instagram/i.test(ua())) return `instagram://extbrowser/?url=${encoded}`;
+  if (/Messenger|Orca/i.test(ua())) return `fb-messenger://extbrowser/?url=${encoded}`;
+  return `x-safari-${target}`; // other iPhone in-app browsers
+}
+
+// The same page, with auto=1 so the download starts on arrival
+function autoDownloadUrl() {
+  const u = new URL(window.location.href);
+  u.searchParams.set("auto", "1");
+  return u.toString();
+}
 
 async function fetchPhotos(photos, baseName, onProgress) {
   const files = new Array(photos.length);
@@ -52,9 +72,38 @@ export default function ListingKit({ name, description = "", photos = [] }) {
   const [ready, setReady] = useState(null); // iPhone: files waiting for the Save tap
   const [status, setStatus] = useState("");
 
+  const [stuck, setStuck] = useState(false); // the browser didn't open by itself
+  const [searchParams, setSearchParams] = useSearchParams();
+  const autoStarted = useRef(false);
+
   const text = description.trim();
   const count = photos.length;
+  const inApp = isInApp();
+
+  // Arrived from Messenger: start downloading without another tap
+  useEffect(() => {
+    if (autoStarted.current || inApp || !count || searchParams.get("auto") !== "1") return;
+    autoStarted.current = true;
+    // Remove auto=1 so a refresh or another car doesn't download again
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete("auto");
+      return next;
+    }, { replace: true });
+    handleAll({ auto: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (!count && !text) return null;
+
+  async function openInBrowser() {
+    // Copy now: the phone's clipboard carries over to Chrome
+    if (text) copyText(text).then((ok) => ok && setStatus("Description copied. Opening your browser…"));
+    window.location.href = externalBrowserUrl(autoDownloadUrl());
+    setTimeout(() => {
+      if (document.visibilityState === "visible") setStuck(true);
+    }, 2500);
+  }
 
   async function copyDescription() {
     const ok = await copyText(text);
@@ -73,9 +122,10 @@ export default function ListingKit({ name, description = "", photos = [] }) {
     }
   }
 
-  async function handleAll() {
+  async function handleAll({ auto = false } = {}) {
     // Copy first: browsers only allow it right after the tap
-    const copying = text ? copyText(text) : Promise.resolve(false);
+    // (An automatic start has no tap, and Messenger already copied it)
+    const copying = text && !auto ? copyText(text) : Promise.resolve(false);
     setBusy(true);
     setDone(0);
     setReady(null);
@@ -95,7 +145,7 @@ export default function ListingKit({ name, description = "", photos = [] }) {
       [
         `${files.length} photo${files.length === 1 ? "" : "s"} saved to Downloads.`,
         missed ? `${missed} failed, tap again to retry.` : "",
-        copied ? "Description copied." : text ? "Tap Copy description below." : "",
+        copied ? "Description copied." : !text ? "" : auto ? "If pasting the description shows nothing, tap Copy description." : "Tap Copy description below.",
         "If your browser asks to allow multiple downloads, tap Allow.",
       ].filter(Boolean).join(" ")
     );
@@ -106,20 +156,31 @@ export default function ListingKit({ name, description = "", photos = [] }) {
 
   return (
     <section className="px-4 pt-4 sm:px-6">
-      {isInApp() ? (
-        <div className="rounded-xl border border-border bg-surface-2 p-3.5 text-sm">
-          <p>To download the photos, open this page in Chrome or Safari: tap the ⋯ menu, then “Open in browser”.</p>
-          <button onClick={async () => setStatus((await copyText(window.location.href)) ? "Link copied." : window.location.href)} className="mt-2 text-xs font-semibold underline">
-            Copy this link
+      {inApp ? (
+        <>
+          <button onClick={openInBrowser} className={primary} style={amber}>
+            <Download className="h-4 w-4" />
+            {count ? `Download ${count} photo${count === 1 ? "" : "s"}${text ? " + copy description" : ""}` : "Copy description"}
           </button>
-        </div>
+          {stuck && (
+            <div className="mt-2 rounded-xl border border-border bg-surface-2 p-3.5 text-sm">
+              <p>Browser didn't open? Tap the ⋯ menu, then “Open in external browser” or “Open in Safari”.</p>
+              <button
+                onClick={async () => setStatus((await copyText(autoDownloadUrl())) ? "Link copied. Paste it in Chrome." : autoDownloadUrl())}
+                className="mt-2 text-xs font-semibold underline"
+              >
+                Copy link instead
+              </button>
+            </div>
+          )}
+        </>
       ) : count > 0 && (
         ready ? (
           <button onClick={() => shareFiles(ready)} className={primary} style={amber}>
             <Download className="h-4 w-4" /> Save {ready.length} photos
           </button>
         ) : (
-          <button onClick={handleAll} disabled={busy} className={primary} style={amber}>
+          <button onClick={() => handleAll()} disabled={busy} className={primary} style={amber}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             {busy ? `Getting photos ${done}/${count}` : `Download ${count} photo${count === 1 ? "" : "s"}${text ? " + copy description" : ""}`}
           </button>
