@@ -12,6 +12,9 @@ import { formatMoney, formatDate } from "../lib/constants";
 import VehicleDetailsModal from "../components/VehicleDetailsModal";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/Toast";
+import { useConfirm } from "../components/ConfirmDialog";
+import ShareChooser from "../components/ShareChooser";
+import { findOrphans, deleteOrphans } from "../lib/cleanup";
 import { listCarPhotos } from "../lib/supabase";
 import {
   copyText, disableBulkShare, enableBulkShare, garageUrl, orderPhotos, publicFieldsOf,
@@ -61,6 +64,8 @@ export default function Vehicles({ onMenu }) {
   const { vehicles, entries, loading, updateVehicle, activeVehicleId } = useData();
   const { user } = useAuth();
   const toast = useToast();
+  const confirm = useConfirm();
+  const [cleaning, setCleaning] = useState(false);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [showAdd, setShowAdd] = useState(false);
@@ -69,6 +74,7 @@ export default function Vehicles({ onMenu }) {
   const [photoVersion, setPhotoVersion] = useState(0); // bump to refresh profile pictures
   const [photoTouch, setPhotoTouch] = useState({ vehicleId: null, version: 0 }); // which car's photos changed
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [sharing, setSharing] = useState(null); // { vehicle } or { stock: true } while choosing who the link is for
   const [statusFilter, setStatusFilter] = useState("all"); // "all" | "in-stock" | "sold"
 
   // Respect the vehicle dropdown in the TopBar ("all" shows everything)
@@ -116,8 +122,37 @@ export default function Vehicles({ onMenu }) {
     if (detailsId && !loading && !detailsVehicle) navigate(`/v/${encodeURIComponent(detailsId)}`, { replace: true });
   }, [detailsId, loading, detailsVehicle, navigate]);
 
-  async function handleShare(v) {
-    const url = shareUrl(v.id);
+  // Photos / public copies left behind by vehicles deleted earlier
+  async function handleCleanup() {
+    setCleaning(true);
+    try {
+      const found = await findOrphans(user.uid);
+      if (!found.folders.length && !found.publicRefs.length) return toast("Nothing to clean up");
+      confirm({
+        title: "Delete leftover files?",
+        message: `Found ${found.photoCount} photo(s) and ${found.publicRefs.length} public copy(ies) belonging to vehicles that no longer exist.`,
+        onConfirm: async () => {
+          await deleteOrphans(user.uid, found);
+          toast("Leftovers deleted");
+        },
+      });
+    } catch (e) {
+      console.error(e);
+      toast("Couldn't check storage. Please try again.", "error");
+    } finally {
+      setCleaning(false);
+    }
+  }
+
+  function handlePickAudience(audience) {
+    const target = sharing;
+    setSharing(null);
+    if (target.stock) handleShareAll(audience);
+    else handleShare(target.vehicle, audience);
+  }
+
+  async function handleShare(v, audience) {
+    const url = shareUrl(v.id, audience);
     try {
       if (v.shared || bulk.enabled) {
         // Already published: copy right away (keeps the click's clipboard permission)
@@ -138,7 +173,7 @@ export default function Vehicles({ onMenu }) {
   }
 
   async function handleStopSharing(v) {
-    if (!confirm("Stop sharing this vehicle's link? Anyone with the link will no longer be able to open it.")) return;
+    if (!window.confirm("Stop sharing this vehicle's link? Anyone with the link will no longer be able to open it.")) return;
     try {
       // If the all-stock link is on, the car stays listed there
       if (bulk.enabled) await publishVehicle(user.uid, v, true);
@@ -152,8 +187,8 @@ export default function Vehicles({ onMenu }) {
   }
 
   // ---- Bulk share: one link for all cars
-  async function handleShareAll() {
-    const url = garageUrl(user.uid);
+  async function handleShareAll(audience) {
+    const url = garageUrl(user.uid, audience);
     if (bulk.enabled) {
       const ok = await copyText(url);
       toast(ok ? "Stock link copied to clipboard!" : url);
@@ -173,7 +208,7 @@ export default function Vehicles({ onMenu }) {
   }
 
   async function handleStopBulk() {
-    if (!confirm("Stop sharing your stock? The all-cars link will stop working.")) return;
+    if (!window.confirm("Stop sharing your stock? The all-cars link will stop working.")) return;
     setBulkBusy(true);
     try {
       await disableBulkShare(user.uid, vehicles);
@@ -261,7 +296,7 @@ export default function Vehicles({ onMenu }) {
             </div>
             <div className="flex shrink-0 gap-2">
               <button
-                onClick={handleShareAll}
+                onClick={() => setSharing({ stock: true })}
                 disabled={bulkBusy}
                 className="flex flex-1 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold disabled:opacity-60 sm:flex-none"
                 style={{ backgroundColor: "var(--color-amber)", color: "#14171c" }}
@@ -348,7 +383,7 @@ export default function Vehicles({ onMenu }) {
                     <div className="flex items-center gap-1">
                       {/* Share / copy link */}
                       <button
-                        onClick={() => handleShare(v)}
+                        onClick={() => setSharing({ vehicle: v })}
                         title="Share / copy link"
                         className="rounded-md p-1.5 text-ink-muted hover:bg-surface-2 hover:text-ink"
                       >
@@ -438,6 +473,16 @@ export default function Vehicles({ onMenu }) {
           </div>
           </>
         )}
+
+        <button
+          type="button"
+          onClick={handleCleanup}
+          disabled={cleaning || loading}
+          className="mx-auto mt-8 flex items-center gap-1.5 text-xs text-ink-faint hover:text-ink disabled:opacity-50"
+        >
+          {cleaning && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          {cleaning ? "Checking storage…" : "Clean up unused photos"}
+        </button>
       </div>
 
       {detailsVehicle && (
@@ -447,13 +492,27 @@ export default function Vehicles({ onMenu }) {
           uid={user.uid}
           photoVersion={photoVersion}
           onClose={closeDetails}
-          onShare={() => handleShare(detailsVehicle)}
+          onShare={() => setSharing({ vehicle: detailsVehicle })}
           onEdit={() => setEditing(detailsVehicle)}
           onPhotos={() => setViewingPhotos(detailsVehicle)}
         />
       )}
+      {sharing && (
+        <ShareChooser
+          title={sharing.stock ? "All my stock" : sharing.vehicle.name}
+          onPick={handlePickAudience}
+          onClose={() => setSharing(null)}
+        />
+      )}
       {showAdd && <VehicleFormModal onClose={() => setShowAdd(false)} />}
-      {editing && <VehicleFormModal vehicle={editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <VehicleFormModal
+          vehicle={editing}
+          onClose={() => setEditing(null)}
+          // Leave the details view, otherwise it redirects to the deleted car's public page
+          onDeleting={(id) => detailsId === id && closeDetails()}
+        />
+      )}
       {viewingPhotos && <VehiclePhotosModal vehicle={viewingPhotos} onClose={() => {
           setPhotoTouch((t) => ({ vehicleId: viewingPhotos.id, version: t.version + 1 }));
           setViewingPhotos(null);

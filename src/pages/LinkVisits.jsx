@@ -4,7 +4,7 @@ import { Bot, ExternalLink, Globe2, Loader2, MapPin, Monitor, Smartphone, Tablet
 import { useAuth } from "../context/AuthContext";
 import TopBar from "../components/TopBar";
 import StatCard from "../components/StatCard";
-import { useToast } from "../components/Toast";
+import { useConfirm } from "../components/ConfirmDialog";
 import { clearAllVisits, deleteVisit, useLinkVisits } from "../lib/tracking";
 import LocationMapModal from "../components/LocationMapModal";
 
@@ -45,11 +45,10 @@ function locationText(v) {
 // Admin-only: lives under ProtectedRoute, and Firestore rules only let the owner read their own visits.
 export default function LinkVisits({ onMenu }) {
   const { user } = useAuth();
-  const toast = useToast();
+  const confirm = useConfirm();
   const { visits, loading, error } = useLinkVisits(user?.uid);
   const [pageFilter, setPageFilter] = useState("all");
   const [hideMine, setHideMine] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [mapVisit, setMapVisit] = useState(null);
 
   const shown = useMemo(
@@ -76,24 +75,21 @@ export default function LinkVisits({ onMenu }) {
     };
   }, [visits]);
 
-  async function handleDelete(id) {
-    try {
-      await deleteVisit(user.uid, id);
-    } catch {
-      toast("Couldn't delete that record", "error");
-    }
+  function handleDelete(id) {
+    confirm({
+      title: "Delete this visit record?",
+      message: "It will be permanently removed.",
+      onConfirm: () => deleteVisit(user.uid, id),
+    });
   }
 
-  async function handleClear() {
-    if (!window.confirm("Delete ALL recorded visits? This can't be undone.")) return;
-    setBusy(true);
-    try {
-      await clearAllVisits(user.uid);
-    } catch {
-      toast("Couldn't clear the visits", "error");
-    } finally {
-      setBusy(false);
-    }
+  function handleClear() {
+    confirm({
+      title: "Delete ALL visit records?",
+      message: "Every recorded visit will be permanently removed.",
+      confirmLabel: "Delete all",
+      onConfirm: () => clearAllVisits(user.uid),
+    });
   }
 
   return (
@@ -132,7 +128,6 @@ export default function LinkVisits({ onMenu }) {
           {visits.length > 0 && (
             <button
               onClick={handleClear}
-              disabled={busy}
               className="ml-auto flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" /> Clear all

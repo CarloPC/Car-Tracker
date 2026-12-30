@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Modal from "./Modal";
+import { useConfirm } from "./ConfirmDialog";
 import NumberField from "./NumberField";
 import { useData } from "../context/DataContext";
 import { ProfitPreview } from "./SellingPrice";
@@ -7,7 +8,8 @@ import { ProfitPreview } from "./SellingPrice";
 const SWATCHES = ["#f2a93b", "#4fd1a5", "#5b9df2", "#f2545b", "#9b8cf2", "#e879b9"];
 const today = () => new Date().toISOString().slice(0, 10);
 
-export default function VehicleFormModal({ onClose, vehicle }) {
+export default function VehicleFormModal({ onClose, vehicle, onDeleting }) {
+  const confirm = useConfirm();
   const { addVehicle, updateVehicle, deleteVehicle, entries } = useData();
   const isEdit = Boolean(vehicle);
 
@@ -21,6 +23,7 @@ export default function VehicleFormModal({ onClose, vehicle }) {
   const [transmission, setTransmission] = useState(vehicle?.transmission ?? "");
   const [fuelType, setFuelType] = useState(vehicle?.fuelType ?? "");
   const [bodyColor, setBodyColor] = useState(vehicle?.bodyColor ?? "");
+  const [bodyType, setBodyType] = useState(vehicle?.bodyType ?? "");
   const [description, setDescription] = useState(vehicle?.description ?? "");
   const [registrationExpiry, setRegistrationExpiry] = useState(vehicle?.registration_expiry ?? "");
 
@@ -53,6 +56,7 @@ export default function VehicleFormModal({ onClose, vehicle }) {
       transmission,
       fuelType,
       bodyColor: bodyColor.trim(),
+      bodyType,
       description: description.trim(),
       registration_expiry: registrationExpiry || null,
       purchasePrice: Number(purchasePrice),
@@ -117,6 +121,13 @@ export default function VehicleFormModal({ onClose, vehicle }) {
           <span className="mt-1.5 block text-[11px] normal-case tracking-normal text-ink-faint">
             You'll be alerted 30 days before it expires. Buyers see the registration status on shared links.
           </span>
+        </Field>
+
+        <Field label="Body type">
+          <select value={bodyType} onChange={(e) => setBodyType(e.target.value)} className="input">
+            <option value="">—</option>
+            {["Sedan", "Hatchback", "SUV", "Crossover", "MPV", "Van", "Pickup", "Coupe", "Convertible", "Wagon", "Other"].map((o) => <option key={o}>{o}</option>)}
+          </select>
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
@@ -226,9 +237,15 @@ export default function VehicleFormModal({ onClose, vehicle }) {
             <button
               type="button"
               onClick={() => {
-                if (usageCount > 0 && !confirm(`This vehicle has ${usageCount} logged expenses. Delete it and all of them?`)) return;
-                deleteVehicle(vehicle.id);
-                onClose();
+                confirm({
+                  title: `Delete ${vehicle.name}?`,
+                  message: `This permanently removes the vehicle, its photos, ${usageCount} logged expense${usageCount === 1 ? "" : "s"}, its shared link and that link's visit history.`,
+                  onConfirm: async () => {
+                    await deleteVehicle(vehicle.id);
+                    onDeleting?.(vehicle.id);
+                    onClose();
+                  },
+                });
               }}
               className="rounded-lg border px-4 py-2.5 text-sm font-semibold"
               style={{ borderColor: "var(--color-coral)", color: "var(--color-coral)" }}

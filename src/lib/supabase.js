@@ -81,8 +81,42 @@ export async function listCarPhotos(userId, vehicleId) {
  * Delete a single photo by its storage path.
  */
 export async function deleteCarPhoto(path) {
-  const { error } = await supabase.storage.from(BUCKET).remove([path]);
+  const { data, error } = await supabase.storage.from(BUCKET).remove([path]);
   if (error) throw error;
+  // A missing DELETE policy returns no error and removes nothing, so check
+  if (!data?.length) {
+    const cut = path.lastIndexOf("/");
+    const { data: left, error: listError } = await supabase.storage
+      .from(BUCKET)
+      .list(path.slice(0, cut), { limit: 1000 });
+    if (listError) throw listError;
+    if (left?.some((f) => f.name === path.slice(cut + 1))) throw new Error(BLOCKED);
+  }
+}
+
+const BLOCKED = "Supabase didn't delete the photo. Check the DELETE policy on the car-photos bucket.";
+
+/** Delete every photo of one vehicle. Throws if anything is left behind. */
+export async function deleteVehiclePhotos(userId, vehicleId) {
+  // listCarPhotos returns up to 1000 at a time, so repeat until the folder is empty
+  for (;;) {
+    const photos = await listCarPhotos(userId, vehicleId);
+    if (!photos.length) return;
+    const { data, error } = await supabase.storage.from(BUCKET).remove(photos.map((p) => p.path));
+    if (error) throw error;
+    if (!data?.length) throw new Error(BLOCKED);
+  }
+}
+
+/** Vehicle ids that have a photo folder under this user. */
+export async function listPhotoFolders(userId) {
+  const ids = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase.storage.from(BUCKET).list(userId, { limit: 1000, offset });
+    if (error) throw error;
+    ids.push(...(data || []).filter((f) => f.id === null).map((f) => f.name));
+    if (!data || data.length < 1000) return ids;
+  }
 }
 
 /**

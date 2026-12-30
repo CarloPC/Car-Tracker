@@ -4,12 +4,17 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
+  getDocs,
+  where,
+  writeBatch,
   onSnapshot,
   orderBy,
   query,
   updateDoc,
 } from "firebase/firestore";
 import { db } from "../lib/firebase";
+import { deleteVehiclePhotos } from "../lib/supabase";
 import { CAPITAL_MODES } from "../lib/calculations";
 import { useAuth } from "./AuthContext";
 
@@ -92,11 +97,26 @@ export function DataProvider({ children }) {
       },
       async deleteVehicle(id) {
         if (!user) return;
-        const linked = entries.filter((e) => e.vehicleId === id);
-        await Promise.all(linked.map((e) => deleteDoc(doc(db, "users", user.uid, "entries", e.id))));
-        await deleteDoc(doc(db, "users", user.uid, "vehicles", id));
-        // also take down its public (shared) copy, if there is one
-        await deleteDoc(doc(db, "publicVehicles", id)).catch(() => {});
+        // 1. Photos first: if this fails, the vehicle stays so you can retry
+        await deleteVehiclePhotos(user.uid, id);
+        // 2. Public (shared) copy, if there is one
+        const publicRef = doc(db, "publicVehicles", id);
+        if ((await getDoc(publicRef)).exists()) await deleteDoc(publicRef);
+        // 3. Visit records of this vehicle's link, its expenses, then the vehicle itself
+        const visits = await getDocs(
+          query(collection(db, "linkVisits", user.uid, "visits"), where("targetId", "==", id))
+        );
+        const refs = [
+          ...visits.docs.map((d) => d.ref),
+          ...entries.filter((e) => e.vehicleId === id).map((e) => doc(db, "users", user.uid, "entries", e.id)),
+          doc(db, "users", user.uid, "vehicles", id),
+        ];
+        // Firestore batches max out at 500 writes
+        for (let n = 0; n < refs.length; n += 400) {
+          const batch = writeBatch(db);
+          refs.slice(n, n + 400).forEach((ref) => batch.delete(ref));
+          await batch.commit();
+        }
         setActiveVehicleId((curr) => (curr === id ? "all" : curr));
       },
 

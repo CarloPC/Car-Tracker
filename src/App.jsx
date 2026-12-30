@@ -17,6 +17,7 @@ import PublicVehicle from "./pages/PublicVehicle";
 import PublicGarage from "./pages/PublicGarage";
 import LocationPrompt from "./components/LocationPrompt";
 import { ToastProvider } from "./components/Toast";
+import { ConfirmProvider } from "./components/ConfirmDialog";
 
 function AppShell() {
   return (
@@ -42,6 +43,7 @@ export default function App() {
   return (
     <AuthProvider>
       <ToastProvider>
+      <ConfirmProvider>
       <BrowserRouter>
         <Routes>
           {/* Public, no login needed */}
@@ -60,6 +62,7 @@ export default function App() {
           />
         </Routes>
       </BrowserRouter>
+      </ConfirmProvider>
       </ToastProvider>
     </AuthProvider>
   );

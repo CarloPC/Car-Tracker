@@ -3,9 +3,11 @@ import { X, ChevronLeft, ChevronRight, Upload, Trash2, ImageOff, Loader2, Star }
 import { uploadCarPhoto, listCarPhotos, deleteCarPhoto } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { useData } from "../context/DataContext";
+import { useConfirm } from "./ConfirmDialog";
 
 export default function VehiclePhotosModal({ vehicle: vehicleProp, onClose }) {
   const { user } = useAuth();
+  const confirm = useConfirm();
   const { vehicles, updateVehicle } = useData();
   // Use the live vehicle so the "profile" state updates right after saving
   const vehicle = vehicles.find((v) => v.id === vehicleProp.id) || vehicleProp;
@@ -110,17 +112,19 @@ export default function VehiclePhotosModal({ vehicle: vehicleProp, onClose }) {
     uploadFiles(e.dataTransfer?.files);
   }
 
-  async function handleDelete() {
+  function handleDelete() {
     const photo = photos[activeIndex];
     if (!photo) return;
-    if (!confirm("Delete this photo?")) return;
-    try {
-      await deleteCarPhoto(photo.path);
-      if (vehicle.coverPath === photo.path) await updateVehicle(vehicle.id, { coverPath: null });
-      setPhotos((prev) => prev.filter((_, i) => i !== activeIndex));
-    } catch (e) {
-      setError("Delete failed: " + e.message);
-    }
+    confirm({
+      title: "Delete this photo?",
+      message: "It will be permanently removed from storage.",
+      onConfirm: async () => {
+        setError("");
+        await deleteCarPhoto(photo.path);
+        setPhotos((prev) => prev.filter((p) => p.path !== photo.path));
+        if (vehicle.coverPath === photo.path) await updateVehicle(vehicle.id, { coverPath: null });
+      },
+    });
   }
 
   const currentPhoto = photos[activeIndex];

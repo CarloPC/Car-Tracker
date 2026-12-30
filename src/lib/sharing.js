@@ -11,13 +11,17 @@ import { db } from "./firebase";
 import { listCarPhotos } from "./supabase";
 import { isSold } from "./calculations";
 
-export function shareUrl(vehicleId) {
-  return `${window.location.origin}/v/${vehicleId}`;
+// Ahente links carry ?for=ahente, which turns on the download / copy buttons
+const audienceQuery = (audience) => (audience === "ahente" ? "?for=ahente" : "");
+export const isAgentLink = (searchParams) => searchParams.get("for") === "ahente";
+
+export function shareUrl(vehicleId, audience) {
+  return `${window.location.origin}/v/${vehicleId}${audienceQuery(audience)}`;
 }
 
 // One link that lists every car (bulk share)
-export function garageUrl(ownerId) {
-  return `${window.location.origin}/stock/${ownerId}`;
+export function garageUrl(ownerId, audience) {
+  return `${window.location.origin}/stock/${ownerId}${audienceQuery(audience)}`;
 }
 
 // Fields that are safe to show to the public
@@ -31,6 +35,7 @@ export function publicFieldsOf(v) {
     odometer: Number(v.odometer) || 0,
     color: v.color ?? "#f2a93b",
     bodyColor: v.bodyColor ?? "",
+    bodyType: v.bodyType ?? "",
     transmission: v.transmission ?? "",
     fuelType: v.fuelType ?? "",
     description: v.description ?? "",
@@ -157,6 +162,13 @@ export function useSharedVehicleSync(uid, vehicles, photoTouch, bulkEnabled, rea
   useEffect(() => {
     if (!uid || !ready) return;
     const rebaseline = !baseline.current.done || baseline.current.bulk !== bulkEnabled;
+
+    // Cancel queued re-publishes for deleted cars so they can't come back
+    timers.current.forEach((timer, id) => {
+      if (vehicles.some((v) => v.id === id)) return;
+      clearTimeout(timer);
+      timers.current.delete(id);
+    });
 
     vehicles.forEach((v) => {
       const isNew = !knownIds.current.has(v.id);

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Modal from "./Modal";
+import { useConfirm } from "./ConfirmDialog";
 import NumberField from "./NumberField";
 import { useData } from "../context/DataContext";
 import { EXPENSE_CATEGORIES } from "../lib/constants";
@@ -9,6 +10,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 export default function EntryFormModal({ onClose, entry }) {
   const { vehicles, addEntry, updateEntry, deleteEntry, activeVehicleId } = useData();
   const isEdit = Boolean(entry);
+  const confirm = useConfirm();
 
   const [vehicleId, setVehicleId] = useState(
     entry?.vehicleId ?? (activeVehicleId !== "all" ? activeVehicleId : vehicles[0]?.id ?? "")
@@ -92,7 +94,16 @@ export default function EntryFormModal({ onClose, entry }) {
           {isEdit && (
             <button
               type="button"
-              onClick={() => { deleteEntry(entry.id); onClose(); }}
+              onClick={() =>
+                confirm({
+                  title: "Delete this expense?",
+                  message: `₱${Number(entry.amount).toLocaleString()} on ${entry.date} will be permanently removed.`,
+                  onConfirm: async () => {
+                    await deleteEntry(entry.id);
+                    onClose();
+                  },
+                })
+              }
               className="rounded-lg border px-4 py-2.5 text-sm font-semibold"
               style={{ borderColor: "var(--color-coral)", color: "var(--color-coral)" }}
             >

@@ -4,6 +4,7 @@ import {
   Car, Calendar, Cog, Gauge, Fuel, Palette, Tag, Maximize2, ShieldCheck, ShieldAlert, ShieldX,
 } from "lucide-react";
 import ContactCard from "./ContactCard";
+import ListingKit from "./ListingKit";
 import ImageLightbox from "./ImageLightbox";
 import { ProfitPreview } from "./SellingPrice";
 import { formatMoney, formatDate } from "../lib/constants";
@@ -15,7 +16,7 @@ import { registrationStatus, registrationCountdown, REGISTRATION_STATUS } from "
 // - `photos` is [{ url }]
 // - `isPublicView` hides everything owner-only. `owner` (costs + action buttons)
 //   is only passed when the signed-in owner opens their own vehicle.
-export default function VehicleDetailsModal({ vehicle, photos = [], photosLoading = false, isPublicView = false, owner = null, onClose }) {
+export default function VehicleDetailsModal({ vehicle, photos = [], photosLoading = false, isPublicView = false, isAgent = false, owner = null, onClose }) {
   const [index, setIndex] = useState(0);
   const thumbsRef = useRef(null);
   const touchX = useRef(null);
@@ -70,6 +71,7 @@ export default function VehicleDetailsModal({ vehicle, photos = [], photosLoadin
   const specs = [
     { icon: Car, label: "Make", value: vehicle.make },
     { icon: Car, label: "Model", value: vehicle.model },
+    { icon: Car, label: "Body type", value: vehicle.bodyType },
     { icon: Calendar, label: "Year", value: vehicle.year },
     { icon: Cog, label: "Transmission", value: vehicle.transmission },
     { icon: Gauge, label: "Mileage", value: vehicle.odometer > 0 ? `${Number(vehicle.odometer).toLocaleString()} km` : "" },
@@ -212,6 +214,10 @@ export default function VehicleDetailsModal({ vehicle, photos = [], photosLoadin
                 </button>
               ))}
             </div>
+          )}
+
+          {isPublicView && isAgent && !photosLoading && (
+            <ListingKit key={vehicle.name} name={vehicle.name} description={vehicle.description} photos={photos} />
           )}
 
           {/* BODY */}

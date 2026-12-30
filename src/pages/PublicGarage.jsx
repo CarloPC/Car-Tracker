@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Gauge, ImageOff, LinkIcon, Loader2 } from "lucide-react";
-   import { fetchPublicGarage } from "../lib/sharing";
+   import { fetchPublicGarage, isAgentLink } from "../lib/sharing";
    import { logVisit } from "../lib/tracking";
 import { useAuth } from "../context/AuthContext";
 import { formatMoney } from "../lib/constants";
@@ -44,6 +44,15 @@ export default function PublicGarage() {
 
   const shown = filter === "sold" ? sold : available;
   const openId = searchParams.get("car");
+  const isAgent = isAgentLink(searchParams);
+  // Keep ?for=ahente when opening and closing a car
+  const setCar = (carId, options) =>
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (carId) next.set("car", carId);
+      else next.delete("car");
+      return next;
+    }, options);
   const openVehicle = state.vehicles.find((v) => v.id === openId);
 
   return (
@@ -111,7 +120,7 @@ export default function PublicGarage() {
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {shown.map((v) => (
-                <StockCard key={v.id} v={v} onOpen={() => setSearchParams({ car: v.id })} />
+                <StockCard key={v.id} v={v} onOpen={() => setCar(v.id)} />
               ))}
             </div>
           )}
@@ -123,7 +132,8 @@ export default function PublicGarage() {
           vehicle={openVehicle}
           photos={openVehicle.photos}
           isPublicView
-          onClose={() => setSearchParams({}, { replace: true })}
+          isAgent={isAgent}
+          onClose={() => setCar(null, { replace: true })}
         />
       )}
     </div>
